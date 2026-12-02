@@ -10,6 +10,7 @@ Login + navigation + popup removal.
   close button) and any overlay / dialog elements from the DOM.
 """
 
+import re
 import time
 
 from playwright.sync_api import Page
@@ -188,11 +189,18 @@ def login(page: Page, base_url: str, credentials: dict, *,
             continue
 
         captcha_start = time.time()
-        answer = solve_captcha(captcha_path, config=config)
+        raw_answer = solve_captcha(captcha_path, config=config)
         captcha_duration += time.time() - captcha_start
 
+        # The CAPTCHA is always 4 digits. Vision models sometimes reply with prose
+        # ("Looking at the image, I can identify…"); submitting that is a guaranteed
+        # miss that also costs a popup + a covered next screenshot.
+        answer = _four_digits(raw_answer)
         if not answer:
-            console.print("  [yellow]Empty answer, skipping attempt[/yellow]")
+            console.print(
+                f"  [yellow]Answer is not 4 digits ({raw_answer[:60]!r}); "
+                "skipping attempt without submitting[/yellow]"
+            )
             if attempt < max_attempts:
                 _refresh_captcha(page)
             continue
@@ -243,7 +251,23 @@ def login(page: Page, base_url: str, credentials: dict, *,
             page.screenshot(path=str(SCREENSHOT_DIR / "02_after_login.png"))
             return captcha_duration
 
-        console.print("  [yellow]Still on login page — CAPTCHA may have been wrong.[/yellow]")
+        reason = _login_error_text(page)
+        console.print(
+            "  [yellow]Still on login page — "
+            f"{'ASIK says: ' + reason if reason else 'no error popup found'}[/yellow]"
+        )
+        low = reason.lower()
+        if "kata sandi" in low:
+            # "Email atau kata sandi …": the CAPTCHA passed and the account was refused.
+            # More attempts cannot succeed and only run into ASIK's lockout.
+            raise RuntimeError(f"ASIK rejected the email/password: {reason}")
+        lockout = re.search(r"setelah\s+(\d+)\s*menit", low)
+        if lockout and attempt < max_attempts:
+            # "…mencapai batas percobaan login… setelah N menit": every submit inside the
+            # lockout fails whatever the answer, so wait it out instead of burning attempts.
+            wait_s = int(lockout.group(1)) * 60 + 10
+            console.print(f"  [yellow]ASIK login locked; waiting {wait_s}s before retrying[/yellow]")
+            page.wait_for_timeout(wait_s * 1000)
         if attempt < max_attempts:
             # Failed submit pops a "Belum berhasil masuk" modal with a backdrop
             # overlay. Without dismissing, the next attempt's submit_btn.click()
@@ -645,6 +669,39 @@ def _screenshot_looks_blank(path) -> bool:
         return False
 
 
+def _four_digits(answer: str) -> str:
+    """The 4-digit CAPTCHA answer inside a solver reply, or "" when there is none.
+
+    A bare "6504" passes through; prose that ends with a 4-digit group
+    ("… so the answer is 6504") yields that group; anything else is rejected.
+    """
+    text = (answer or "").strip()
+    if re.fullmatch(r"\d{4}", text):
+        return text
+    groups = re.findall(r"(?<!\d)\d{4}(?!\d)", text)
+    return groups[-1] if groups else ""
+
+
+def _login_error_text(page: Page) -> str:
+    """Text of the error popup ASIK shows after a failed login, "" when none is visible.
+
+    Read BEFORE dismissing it: it is the only place that tells a wrong CAPTCHA
+    apart from a wrong email/password or a locked account.
+    """
+    try:
+        return page.evaluate("""() => {
+            for (const el of document.querySelectorAll('div')) {
+                const cls = (typeof el.className === 'string') ? el.className : '';
+                if (!cls.includes('backdrop-blur')) continue;
+                const t = (el.innerText || '').replace(/\\s+/g, ' ').trim();
+                if (t) return t;
+            }
+            return '';
+        }""")[:200]
+    except Exception:
+        return ""
+
+
 def _dismiss_post_submit_modal(page: Page) -> bool:
     """Close the error modal shown after a failed login submit.
 
@@ -666,7 +723,18 @@ def _dismiss_post_submit_modal(page: Page) -> bool:
         ).first
         if btn.is_visible():
             btn.click()
-            page.wait_for_timeout(400)
+            # The popup's backdrop fades out; refreshing the CAPTCHA before it is
+            # gone screenshots the backdrop instead (the "blank/covered" attempts).
+            try:
+                page.wait_for_function(
+                    """() => ![...document.querySelectorAll('div')].some(el =>
+                        typeof el.className === 'string'
+                        && el.className.includes('backdrop-blur')
+                        && el.getBoundingClientRect().width > 0)""",
+                    timeout=3000,
+                )
+            except Exception:
+                pass
             return True
     except Exception:
         pass

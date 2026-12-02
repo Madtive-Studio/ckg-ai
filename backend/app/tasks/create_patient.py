@@ -131,6 +131,14 @@ def _is_own_nik(nik: str, birth_date: date | None) -> bool:
     return nik_dob == birth_date
 
 
+def _count_clinic_forms(merged: dict | None) -> int:
+    """Number of ASIK forms a converted clinic record would fill (a form with at least one value)."""
+    return sum(
+        1 for v in (merged or {}).values()
+        if isinstance(v, dict) and any(x is not None and x != "" for x in v.values())
+    )
+
+
 def _wali_block_reason(nik: str, birth_date: date | None, exam_date: date) -> str | None:
     """Why this patient can't be auto-created via the own-NIK path — i.e. needs the
     (not-yet-built) wali flow — or None if creatable. Two gates, both verified against
@@ -739,10 +747,7 @@ def create_one_patient(
             f"lalu mengisi dari sana",
         )
     merged = clinic_to_asik(epus)
-    forms_total = sum(
-        1 for v in (merged or {}).values()
-        if isinstance(v, dict) and any(x is not None and x != "" for x in v.values())
-    )
+    forms_total = _count_clinic_forms(merged)
     status = _execute_sync(
         db=db,
         redis_client=redis_client,
@@ -794,10 +799,7 @@ def resend_one_patient(
         "[kirim ulang] langsung mencari pasien di Pelayanan ASIK lalu mengisi dari data Medisy yang tersimpan",
     )
     merged = clinic_to_asik(epus)
-    forms_total = sum(
-        1 for v in (merged or {}).values()
-        if isinstance(v, dict) and any(x is not None and x != "" for x in v.values())
-    )
+    forms_total = _count_clinic_forms(merged)
     status = _execute_sync(
         db=db,
         redis_client=redis_client,
@@ -984,6 +986,7 @@ def create_batch(
         "created": 0, "filled": 0, "fill_failed": 0,
         "already_served": 0, "dukcapil_invalid": 0,
         "cancelled": 0, "skipped_active_job": 0, "needs_wali": 0, "error": 0, "skipped_no_alamat": 0,
+        "skipped_no_forms": 0,
     }
     created_niks: list[str] = []
     total = len(patients)
@@ -1000,6 +1003,10 @@ def create_batch(
         if not epus:
             log.warning("create %d/%d NIK=%s: no scraped_epus_data", i, total, nik)
             tally["error"] += 1
+            continue
+        if _count_clinic_forms(clinic_to_asik(epus)) == 0:
+            log.info("create %d/%d NIK=%s: Medisy record converts to 0 ASIK forms → skipped", i, total, nik)
+            tally["skipped_no_forms"] += 1
             continue
         if _build_step2(patient, epus, puskesmas) is None:
             log.info("create %d/%d NIK=%s: no domicile in the clinic record and no default alamat → skipped", i, total, nik)

@@ -17,6 +17,7 @@ import pytest
 
 from app.tasks.create_patient import (
     _build_step2,
+    _count_clinic_forms,
     _derive_from_nik,
     _title_case_name,
     _wali_block_reason,
@@ -372,3 +373,12 @@ def test_resend_of_a_medisy_only_patient_reads_it_back_from_asik(monkeypatch):
 def test_resend_with_nothing_landed_does_not_read_back(monkeypatch):
     _, calls = _run_resend(monkeypatch, match_status="epus_only", forms_succeeded=0)
     assert "asik_read_back" not in calls
+
+
+# --- _count_clinic_forms: the batch skips a patient whose Medisy record fills no form ---
+
+def test_count_clinic_forms_counts_only_forms_with_a_value():
+    assert _count_clinic_forms(None) == 0
+    assert _count_clinic_forms({}) == 0
+    assert _count_clinic_forms({"Gizi": {"Berat": None, "Tinggi": ""}}) == 0
+    assert _count_clinic_forms({"Gizi": {"Berat": 50}, "Mata": {"Visus": ""}, "meta": "x"}) == 1

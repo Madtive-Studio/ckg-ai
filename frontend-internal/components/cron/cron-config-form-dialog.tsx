@@ -330,7 +330,7 @@ export function CronConfigFormDialog({
                 </p>
               )}
               <p className="text-xs text-[var(--muted-foreground)]">
-                Daftarkan pasien yang hanya ada di Medisy, bertanda Tandai-CKG dan belum ada
+                Daftarkan pasien yang hanya ada di Medisy dan belum ada
                 di ASIK — membuatnya dari awal, lalu mengisi pemeriksaannya.
                 Membutuhkan &ldquo;isi pemeriksaan&rdquo; aktif dan alamat
                 bawaan terpasang pada puskesmas ini.

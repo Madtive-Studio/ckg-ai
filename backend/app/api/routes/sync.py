@@ -198,7 +198,7 @@ def start_create(
     db: Session = Depends(get_db),
     principal: Principal = Depends(get_principal),
 ) -> SyncJobOut:
-    """Register ONE `epus_only + tandai_ckg` patient into ASIK from scratch, then fill —
+    """Register ONE `epus_only` patient into ASIK from scratch, then fill —
     the manual per-patient trigger for the ASIK create feature. Tracked on a SyncJob so it
     streams to the SAME sync-jobs log/history UI as a normal sync (celery `create.run_one`).
     Needs a 4-level domicile for the ASIK cascade: the patient's own (clinic record) or the puskesmas' default alamat."""
@@ -206,7 +206,7 @@ def start_create(
         select(Patient)
         .options(load_only(
             Patient.id, Patient.puskesmas_id, Patient.nik, Patient.nama,
-            Patient.match_status, Patient.epus_tandai_ckg, Patient.scraped_epus_data,
+            Patient.match_status, Patient.scraped_epus_data,
         ))
         .where(Patient.id == patient_id)
     )
@@ -215,12 +215,11 @@ def start_create(
     _authorize(principal, patient.puskesmas_id)
     if not (
         patient.match_status == MatchStatus.EPUS_ONLY
-        and patient.epus_tandai_ckg
         and patient.scraped_epus_data is not None
     ):
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST,
-            "Membuat pasien di ASIK hanya untuk pasien yang hanya ada di Medisy, bertanda Tandai-CKG, dan memiliki data Medisy",
+            "Membuat pasien di ASIK hanya untuk pasien yang hanya ada di Medisy dan memiliki data Medisy",
         )
 
     row = db.execute(

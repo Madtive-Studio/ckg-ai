@@ -1,7 +1,7 @@
 """Backend orchestration for the ASIK "create new patient" feature.
 
 For now this ships ONLY the dry-run PROBE path. It measures how many
-`epus_only + tandai_ckg` patients are genuinely NOT yet in ASIK (the registration
+`epus_only` patients are genuinely NOT yet in ASIK (the registration
 guard "Individu sudah menerima layanan" is the only reliable detector — see
 documents/create-patient-asik/FINDINGS.md §2/§3b), and it captures the step-2
 "Isi data pendukung" DOM for the first candidate that reaches it (the Alamat
@@ -440,7 +440,7 @@ def probe_batch(
     headless: bool = True,
     adults_only: bool = False,
 ) -> dict[str, Any]:
-    """Dry-run probe the `epus_only + tandai_ckg` population of one puskesmas.
+    """Dry-run probe the `epus_only` population of one puskesmas.
 
     For up to `limit` current-year candidates (most-recent visit first — past
     years are greyed on ASIK's registration calendar and cannot be created),
@@ -476,7 +476,6 @@ def probe_batch(
     conds = [
         Patient.puskesmas_id == puskesmas_id,
         Patient.match_status == MatchStatus.EPUS_ONLY,
-        Patient.epus_tandai_ckg.is_(True),
         Patient.filter_date >= year_start,
     ]
     if adults_only:
@@ -876,7 +875,7 @@ def create_batch(
     triggered_by_id: uuid.UUID | None = None,
     cron_run_id: uuid.UUID | None = None,
 ) -> dict[str, Any]:
-    """Register `epus_only + tandai_ckg` patients into ASIK, then fill — ONE SyncJob per
+    """Register `epus_only` patients (CKG-flagged or not) into ASIK, then fill — ONE SyncJob per
     patient (streamed to the sync-jobs log/history, exactly like a normal sync).
 
     `target_date` set → this specific date's cohort (`filter_date == target_date`) — the
@@ -932,7 +931,6 @@ def create_batch(
     conds = [
         Patient.puskesmas_id == puskesmas_id,
         Patient.match_status == MatchStatus.EPUS_ONLY,
-        Patient.epus_tandai_ckg.is_(True),
         # Skip anyone a previous create+fill already synced (mirrors sync NORMAL mode).
         Patient.asik_synced_at.is_(None),
     ]
@@ -1113,7 +1111,7 @@ def run_create_batch(
 
 @celery_app.task(name="create.run_cron_batch")
 def run_create_cron_batch(cron_run_id: str) -> None:
-    """Cron CREATE step: register this (puskesmas, target_date)'s epus_only + tandai_ckg
+    """Cron CREATE step: register this (puskesmas, target_date)'s epus_only
     patients into ASIK, then fill — SEQUENTIALLY in one ASIK session. Dispatched by
     cron.advance only when the parent config/backfill has create_new set (itself gated on
     sync_mode != OFF, and it runs AFTER the sync step so the account is free). Mirrors
@@ -1142,7 +1140,7 @@ def run_create_cron_batch(cron_run_id: str) -> None:
 
 @celery_app.task(bind=True, name="create.run_one")
 def run_create_one(self, job_id: str, headless: bool = True) -> None:
-    """Manual single-patient CREATE: register ONE epus_only + tandai_ckg patient into ASIK
+    """Manual single-patient CREATE: register ONE epus_only patient into ASIK
     then fill, tracked on the SyncJob the route already created (so it streams to the same
     sync-jobs log/history UI as a normal sync). Mirrors sync.run_sync's entity-loading +
     error handling; the create+fill itself lives in `create_one_patient`, which never raises
@@ -1176,7 +1174,7 @@ def _run_one(self, job_id: str, headless: bool, *, resend: bool) -> None:
             select(Patient)
             .options(load_only(
                 Patient.id, Patient.puskesmas_id, Patient.nik, Patient.nama,
-                Patient.match_status, Patient.epus_tandai_ckg,
+                Patient.match_status,
                 Patient.scraped_epus_data, Patient.filter_date, Patient.birth_date,
             ))
             .where(Patient.id == job.patient_id)
@@ -1191,12 +1189,11 @@ def _run_one(self, job_id: str, headless: bool, *, resend: bool) -> None:
             return
         if not resend and not (
             patient.match_status == MatchStatus.EPUS_ONLY
-            and patient.epus_tandai_ckg
             and patient.scraped_epus_data is not None
         ):
             sync_job_crud.mark_failed(
                 db, job,
-                "pasien bukan kandidat pembuatan di ASIK (harus hanya ada di Medisy, bertanda Tandai-CKG, dan memiliki data Medisy)",
+                "pasien bukan kandidat pembuatan di ASIK (harus hanya ada di Medisy dan memiliki data Medisy)",
                 datetime.now(UTC),
             )
             _publish_terminal(redis_client, chan, "__failed__")

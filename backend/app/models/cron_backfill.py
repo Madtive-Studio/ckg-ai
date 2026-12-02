@@ -87,8 +87,8 @@ class CronBackfill(UUIDPKMixin, TimestampMixin, SoftDeleteMixin, Base):
         nullable=False,
         default=CronSyncMode.OFF,
     )
-    # Optional ASIK create step AFTER sync (per date): register this date's epus_only +
-    # tandai_ckg patients into ASIK, then fill. OFF by default; only meaningful when
+    # Optional ASIK create step AFTER sync (per date): register this date's epus_only
+    # patients into ASIK, then fill. OFF by default; only meaningful when
     # sync_mode != OFF (enforced at create time). Same one-account ASIK lane as sync.
     create_new: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     triggered_by_id: Mapped[uuid.UUID | None] = mapped_column(

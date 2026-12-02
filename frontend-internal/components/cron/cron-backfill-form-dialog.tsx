@@ -343,7 +343,7 @@ export function CronBackfillFormDialog({
               </Label>
               <p className="text-xs text-[var(--muted-foreground)]">
                 Setelah pengiriman tiap tanggal, daftarkan pasien yang hanya ada di
-                Medisy dan bertanda Tandai-CKG tetapi belum ada di ASIK — dibuat
+                Medisy tetapi belum ada di ASIK — dibuat
                 dari awal, lalu pemeriksaannya diisi. Membutuhkan &ldquo;isi
                 pemeriksaan&rdquo; aktif dan alamat bawaan pada puskesmas.
               </p>

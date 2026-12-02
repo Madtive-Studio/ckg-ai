@@ -35,7 +35,7 @@ class CronStep(str, enum.Enum):
     # Optional final step: push merged data into ASIK for this puskesmas+date.
     # Runs after MERGE only when the parent config/backfill has sync_mode != OFF.
     SYNC = "sync"
-    # Optional step AFTER sync: register this date's epus_only + tandai_ckg patients
+    # Optional step AFTER sync: register this date's epus_only patients
     # into ASIK (create), then fill them. Runs only when create_new is set (which is
     # itself gated on sync_mode != OFF). Same one-ASIK-session lane as SYNC.
     CREATE = "create"

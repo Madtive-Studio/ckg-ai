@@ -62,13 +62,12 @@ export default function PatientDetailPage({
     !!p &&
     (p.has_merged_data ||
       (ALLOW_EPUS_ONLY_SYNC && p.match_status === "epus_only" && p.has_epus_data));
-  // Create-in-ASIK: an epus_only + Tandai-CKG patient not yet in ASIK (no merged
+  // Create-in-ASIK: an epus_only patient (CKG-flagged or not) not yet in ASIK (no merged
   // data). Registers them into ASIK from scratch, then fills — same job/log UI as
   // sync. Backend re-validates; it also needs a default alamat on the puskesmas.
   const canCreate =
     !!p &&
     p.match_status === "epus_only" &&
-    p.epus_tandai_ckg === true &&
     p.has_epus_data &&
     !p.has_merged_data &&
     p.ever_sent_to_asik !== true; // already in ASIK → "Kirim ulang", never register again

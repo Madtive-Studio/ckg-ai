@@ -1,5 +1,5 @@
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
@@ -8,6 +8,8 @@ from sqlalchemy.orm import Session
 from app.models.cron_config import CronConfig, CronMergeMode, CronSyncMode
 
 _JKT = ZoneInfo("Asia/Jakarta")
+# update() sentinel: "leave start_date as is" (None means "clear it").
+UNSET = object()
 
 
 def compute_next_run_at(
@@ -39,6 +41,7 @@ def create(
     minute: int,
     target_offset_days: int,
     lookback_days: int = 3,
+    start_date: date | None = None,
     enabled: bool = True,
     merge_mode: CronMergeMode = CronMergeMode.NORMAL,
     sync_mode: CronSyncMode = CronSyncMode.OFF,
@@ -50,6 +53,7 @@ def create(
         minute=minute,
         target_offset_days=target_offset_days,
         lookback_days=lookback_days,
+        start_date=start_date,
         enabled=enabled,
         merge_mode=merge_mode,
         sync_mode=sync_mode,
@@ -70,6 +74,7 @@ def update(
     minute: int | None = None,
     target_offset_days: int | None = None,
     lookback_days: int | None = None,
+    start_date: date | None | object = UNSET,
     enabled: bool | None = None,
     merge_mode: CronMergeMode | None = None,
     sync_mode: CronSyncMode | None = None,
@@ -86,6 +91,8 @@ def update(
         obj.target_offset_days = target_offset_days
     if lookback_days is not None:
         obj.lookback_days = lookback_days
+    if start_date is not UNSET:
+        obj.start_date = start_date
     if enabled is not None and enabled != obj.enabled:
         obj.enabled = enabled
         schedule_changed = True

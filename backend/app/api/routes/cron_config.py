@@ -56,6 +56,7 @@ def create_cron_config(
             minute=body.minute,
             target_offset_days=body.target_offset_days,
             lookback_days=body.lookback_days,
+            start_date=body.start_date,
             enabled=body.enabled,
             merge_mode=body.merge_mode,
             sync_mode=body.sync_mode,
@@ -118,6 +119,8 @@ def _has_schedule_change(obj: CronConfig, body: CronConfigUpdate) -> bool:
         body.lookback_days is not None
         and body.lookback_days != obj.lookback_days
     ):
+        return True
+    if "start_date" in body.model_fields_set and body.start_date != obj.start_date:
         return True
     if (
         body.merge_mode is not None
@@ -212,6 +215,9 @@ def update_cron_config(
         minute=body.minute,
         target_offset_days=body.target_offset_days,
         lookback_days=body.lookback_days,
+        start_date=(
+            body.start_date if "start_date" in body.model_fields_set else crud.UNSET
+        ),
         enabled=body.enabled,
         merge_mode=body.merge_mode,
         sync_mode=body.sync_mode,
@@ -297,6 +303,12 @@ def run_now(
 
     today = datetime.now(_JKT).date()
     target_date = today + timedelta(days=cfg.target_offset_days)
+    if cfg.start_date is not None and target_date < cfg.start_date:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            f"Tanggal target {target_date.isoformat()} sebelum tanggal mulai jadwal "
+            f"({cfg.start_date.isoformat()})",
+        )
     try:
         run = cron_run_crud.create(
             db,

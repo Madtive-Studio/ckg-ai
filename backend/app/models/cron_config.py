@@ -1,9 +1,9 @@
 import enum
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Boolean, DateTime
+from sqlalchemy import Boolean, Date, DateTime
 from sqlalchemy import Enum as SAEnum
 from sqlalchemy import ForeignKey, Integer
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
@@ -113,6 +113,10 @@ class CronConfig(UUIDPKMixin, TimestampMixin, SoftDeleteMixin, Base):
     # date once BOTH sides land still gets re-scraped + re-merged. 1 = just the target
     # date (legacy behavior). Implemented by spawning a CronBackfill over the window.
     lookback_days: Mapped[int] = mapped_column(Integer, nullable=False, default=3)
+    # Optional floor for the lookback window: a scheduled fire never processes a date
+    # before it (so a fresh schedule ramps 1 → 2 → N days instead of reaching back
+    # past the day it was started). NULL = no floor.
+    start_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     merge_mode: Mapped[CronMergeMode] = mapped_column(
         SAEnum(

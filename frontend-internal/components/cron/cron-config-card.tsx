@@ -124,6 +124,7 @@ export function CronConfigCard({ puskesmasId }: { puskesmasId: string }) {
               <CardDescription>
                 Harian pukul {pad(cfg.hour)}:{pad(cfg.minute)} (Asia/Jakarta) ·{" "}
                 {offsetLabel(cfg.target_offset_days)} ·{" "}
+                {cfg.start_date ? `Mulai ${cfg.start_date} · ` : ""}
                 {cfg.enabled ? "Aktif" : "Nonaktif"}
                 {cfg.merge_mode === "force_remerge"
                   ? " · Gabung ulang paksa"

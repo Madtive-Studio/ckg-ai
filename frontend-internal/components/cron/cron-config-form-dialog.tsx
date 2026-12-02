@@ -39,6 +39,7 @@ type FormValues = {
   minute: number;
   target_offset_days: number;
   lookback_days: number;
+  start_date: string | null;
   enabled: boolean;
   merge_mode: CronMergeModeT;
   sync_mode: CronSyncModeT;
@@ -50,6 +51,7 @@ const KNOWN_FIELDS = [
   "minute",
   "target_offset_days",
   "lookback_days",
+  "start_date",
   "enabled",
   "merge_mode",
   "sync_mode",
@@ -77,6 +79,7 @@ export function CronConfigFormDialog({
       minute: 0,
       target_offset_days: -1,
       lookback_days: 3,
+      start_date: "",
       enabled: true,
       merge_mode: "normal",
       sync_mode: "off",
@@ -92,6 +95,7 @@ export function CronConfigFormDialog({
           minute: existing.minute,
           target_offset_days: existing.target_offset_days,
           lookback_days: existing.lookback_days,
+          start_date: existing.start_date ?? "",
           enabled: existing.enabled,
           merge_mode: existing.merge_mode,
           sync_mode: existing.sync_mode,
@@ -103,6 +107,7 @@ export function CronConfigFormDialog({
           minute: 0,
           target_offset_days: -1,
           lookback_days: 3,
+          start_date: "",
           enabled: true,
           merge_mode: "normal",
           sync_mode: "off",
@@ -112,7 +117,8 @@ export function CronConfigFormDialog({
     }
   }, [open, existing, form]);
 
-  const onSubmit = form.handleSubmit(async (values) => {
+  const onSubmit = form.handleSubmit(async (formValues) => {
+    const values = { ...formValues, start_date: formValues.start_date || null };
     try {
       if (existing) {
         await update.mutateAsync(values);
@@ -213,6 +219,16 @@ export function CronConfigFormDialog({
               sehingga Medisy/ASIK yang datang terlambat — yang baru cocok dengan
               tanggal lampau setelah kedua sisi tersedia — tetap diambil dan
               digabung. 1 = hanya tanggal target. Bawaan 3.
+            </p>
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="cron-start-date">Tanggal mulai (opsional)</Label>
+            <Input id="cron-start-date" type="date" {...form.register("start_date")} />
+            <p className="text-xs text-[var(--muted-foreground)]">
+              Proses terjadwal tidak pernah mengambil tanggal sebelum tanggal ini,
+              jadi jangkauannya bertambah sendiri (1, 2, … hingga N hari) mulai
+              tanggal ini. Kosongkan bila tidak perlu.
             </p>
           </div>
 

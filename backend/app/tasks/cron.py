@@ -159,6 +159,17 @@ def _resolve_target_date(offset_days: int, now_utc: datetime | None = None) -> d
     return base + timedelta(days=offset_days)
 
 
+def lookback_date_from(target_date: date, lookback_days: int, start_date: date | None) -> date | None:
+    """First date of a scheduled fire's window [target - (lookback-1) .. target], never before
+    ``start_date``. None when the whole window is before ``start_date`` (nothing to run yet)."""
+    date_from = target_date - timedelta(days=max(1, lookback_days or 1) - 1)
+    if start_date is not None:
+        if target_date < start_date:
+            return None
+        date_from = max(date_from, start_date)
+    return date_from
+
+
 @celery_app.task(name="cron.dispatch_due")
 def dispatch_due() -> int:
     """Beat-driven sweeper. Atomically claims due cron_config rows, advances each
@@ -207,18 +218,17 @@ def dispatch_due() -> int:
                 # Another beat replica or a writer beat us; harmless skip.
                 continue
             target_date = _resolve_target_date(cfg.target_offset_days, now)
-            lookback = max(1, cfg.lookback_days or 1)
-            date_from = target_date - timedelta(days=lookback - 1)
-            params = (
-                cfg.id, cfg.puskesmas_id, date_from, target_date,
-                cfg.merge_mode, cfg.sync_mode, cfg.create_new,
-            )
+            date_from = lookback_date_from(target_date, cfg.lookback_days, cfg.start_date)
             cfg.next_run_at = cron_config_crud.compute_next_run_at(
                 cfg.hour, cfg.minute, from_=now
             )
             cfg.last_fired_at = now
             db.commit()
-            pending.append(params)
+            if date_from is not None:  # None: target is still before the start date
+                pending.append((
+                    cfg.id, cfg.puskesmas_id, date_from, target_date,
+                    cfg.merge_mode, cfg.sync_mode, cfg.create_new,
+                ))
         except Exception:
             db.rollback()
             raise

@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -11,6 +11,7 @@ class CronConfigCreate(BaseModel):
     minute: int = Field(ge=0, le=59)
     target_offset_days: int = Field(ge=-1, le=0)
     lookback_days: int = Field(default=3, ge=1, le=14)
+    start_date: date | None = None
     enabled: bool = True
     merge_mode: CronMergeMode = CronMergeMode.NORMAL
     sync_mode: CronSyncMode = CronSyncMode.OFF
@@ -29,6 +30,8 @@ class CronConfigUpdate(BaseModel):
     minute: int | None = Field(default=None, ge=0, le=59)
     target_offset_days: int | None = Field(default=None, ge=-1, le=0)
     lookback_days: int | None = Field(default=None, ge=1, le=14)
+    # Only applied when sent (explicit null clears the floor) — see update_cron_config.
+    start_date: date | None = None
     enabled: bool | None = None
     merge_mode: CronMergeMode | None = None
     sync_mode: CronSyncMode | None = None
@@ -44,6 +47,7 @@ class CronConfigOut(BaseModel):
     minute: int
     target_offset_days: int
     lookback_days: int
+    start_date: date | None
     enabled: bool
     merge_mode: CronMergeMode
     sync_mode: CronSyncMode
